@@ -102,6 +102,11 @@ What stays:
   tab awake, after a restart, or if sync was turned off and on just before.
 - If an earlier left-over tab was cleaned up on only one computer, a shared tab can become two (#18731).
 
+## A pin that opens a local file
+
+A pin whose saved address starts with `file:` stays on its own computer (#16578). Sync leaves any earlier records in place.
+Deleting them would take the pin away on other computers.
+
 ## One visit from another device
 
 After one page arrives, the next look at history reads only that page if nothing else in history changed (`try_incremental` in
