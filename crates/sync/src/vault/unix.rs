@@ -1,8 +1,10 @@
 #[cfg(test)]
 use super::{BEFORE_PLACE, FAIL_WRITES, IN_PLACE_STEP, RENAME_UNSUPPORTED};
 use super::{ICLOUD_SUFFIX, NewFolderError, Vault, is_dir, missing};
+use crate::platform::sync::full_fsync;
 use ::fs::{atomic, beneath::Folder, file_coordination, posix};
 use state::sync_engine::{TransportError, sync_core::vault};
+use std::io::Write;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
 
@@ -217,8 +219,11 @@ impl Vault {
             let staging = root.join(format!(".ardia-sync-staging-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir(&staging)?;
             let temporary = staging.join(id);
-            let placed = std::fs::write(&temporary, sealed)
-                .and_then(|_| std::fs::File::open(&temporary).and_then(|f| f.sync_all()))
+            let placed = std::fs::File::create(&temporary)
+                .and_then(|mut file| {
+                    file.write_all(sealed)?;
+                    full_fsync(&file)
+                })
                 .and_then(|_| {
                     file_coordination::write(
                         &destination,
