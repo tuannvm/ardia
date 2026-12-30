@@ -77,6 +77,12 @@ inline bool PathExists(const FilePath& path) {
   return std::filesystem::exists(path.value(), error);
 }
 inline bool ReadFileToStringWithMaxSize(const FilePath& path, std::string* contents, size_t limit) {
+  if (path.value() == "/sys/module/nvidia/version") {
+    const char* version = std::getenv("FIXTURE_NVIDIA_VERSION");
+    if (!version) return false;
+    *contents = version;
+    return contents->size() <= limit;
+  }
   FILE* file = std::fopen(path.value().c_str(), "rb");
   if (!file) return false;
   contents->clear();
@@ -797,6 +803,41 @@ fn main() {
         self.run_case('package', environment={'FIXTURE_EXE_DIR': str(real), 'ARDIA_PACKAGE_DIR': str(scratch), 'FIXTURE_PACKAGE_DIR': str(real), 'FIXTURE_VERSION': '1.0.0'})
         self.run_case('package', f'user-data-dir={self.user}', environment={'FIXTURE_EXE_DIR': str(real), 'ARDIA_PACKAGE_DIR': str(scratch), 'FIXTURE_PACKAGE_DIR': str(scratch), 'FIXTURE_VERSION': '0.0.1'})
         self.run_case('package', f'user-data-dir={self.user}', environment={'FIXTURE_EXE_DIR': str(real), 'ARDIA_PACKAGE_DIR': 'relative/dir', 'FIXTURE_PACKAGE_DIR': str(real), 'FIXTURE_VERSION': '1.0.0'})
+
+    def test_wayland_probes_nvidia_vaapi_only_with_a_recent_direct_driver(self):
+        feature = 'VaapiOnNvidiaGPUs'
+        wayland = '--ozone-platform=wayland'
+        for version, backend, args, expected in [
+            ('620.85.02\n', '', [wayland], [feature]),
+            ('565.57.01', 'direct', [wayland], [feature]),
+            ('565.57.00', 'direct', [wayland], []),
+            ('535.183.01', '', [wayland], []),
+            ('620.bad.01', '', [wayland], []),
+            ('620.85.02invalid', '', [wayland], []),
+            ('620.85', '', [wayland], []),
+            ('620.85.02' + ' ' * 64, '', [wayland], []),
+            ('', '', [wayland], []),
+            ('620.85.02', 'egl', [wayland], []),
+            ('535.183.01', '', [wayland, f'--enable-features={feature}'], [feature]),
+            ('620.85.02', '', ['--ozone-platform=x11'], []),
+            ('620.85.02', '', [wayland, '--headless'], []),
+            ('620.85.02', '', [wayland, '--disable-gpu'], []),
+            ('620.85.02', '', [wayland, '--disable-accelerated-video-decode'], []),
+            ('620.85.02', '', [wayland, '--type=gpu-process'], []),
+            ('620.85.02', '', [wayland, f'--disable-features={feature}', '--disable-features=Other'], []),
+            ('620.85.02', '', [wayland, f'--enable-features={feature}<Trial'], [feature + '<Trial']),
+        ]:
+            with self.subTest(version=version, backend=backend, args=args):
+                env = {'FIXTURE_NVIDIA_VERSION': version, 'NVD_BACKEND': backend}
+                switches = self.run_case('memory', *args, environment=env).stdout.splitlines()
+                enabled = [entry for arg in switches if arg.startswith('--enable-features=')
+                           for entry in arg.split('=', 1)[1].split(',')]
+                self.assertEqual([entry for entry in enabled if entry.startswith(feature)], expected)
+                self.assertNotIn('VaapiIgnoreDriverChecks', enabled)
+                self.assertNotIn('--ignore-gpu-blocklist', switches)
+                if f'--disable-features={feature}' in args:
+                    self.assertTrue(any(feature in arg.split('=', 1)[1].split(',') for arg in switches
+                                        if arg.startswith('--disable-features=')))
 
     def test_canvas_deferred_flush_is_on_unless_explicitly_disabled(self):
         v8 = (
