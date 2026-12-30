@@ -117,7 +117,8 @@ test("only main publishes the runtime archives that Blacksmith Agent checks read
   const wait = agent.findIndex((step) => step.wait === reader.id);
   assert.ok(agent.indexOf(reader) < restore && restore < wait && wait < agent.indexOf(install));
   assert.equal(install.if, "runner.os == 'Linux'");
-  assert.match(install.run, /\.agent-check-tools\/scripts\/ci\/linux-dev-packages\.sh --runtime "\$RUNNER_TEMP\/desktop-apt\/runtime"/);
+  assert.match(install.run, /ARDIA_APT_SEED="\$RUNNER_TEMP\/desktop-apt\/runtime" \.agent-check-tools\/scripts\/ci\/linux-dev-packages\.sh --runtime "\$RUNNER_TEMP\/runtime-apt"/);
+  assert.match(install.run, /ARDIA_APT_SEED="\$AGENT_APT_CACHE" \.agent-check-tools\/scripts\/ci\/linux-dev-packages\.sh "\$RUNNER_TEMP\/dev-apt"/);
 
   const source = readYaml("../actions/checks/action.yml").runs.steps.find((step) => step.run?.includes("linux-dev-packages.sh --runtime"));
   assert.match(source.run, /--runtime "\$RUNNER_TEMP\/apt"/);
@@ -137,7 +138,7 @@ test("only main publishes the runtime archives that Blacksmith Agent checks read
     encoding: "utf8",
   });
   assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(readdirSync(runtime).sort(), [".packages", "tool.deb"]);
+  assert.deepEqual(readdirSync(runtime), ["tool.deb"]);
 });
 
 test("agent-check restores the exact Cargo paths rust-env saves", () => {
