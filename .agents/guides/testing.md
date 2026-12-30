@@ -103,33 +103,22 @@ For plugin restore measurements, add `--control <baseline app> --only launch --s
   summary.
 - `conventions.yml` starts its test files through `node scripts/ci/select-root-tests.mjs --files …`, which stops a file after 120 s and names the test and the processes that were still running (#19050). `node --test` prints nothing about a file that hangs, and `--test-timeout` can't stop a test that waits in `spawnSync`.
 - **`process.exit()` can freeze Node 24 for good** (nodejs/node#66171, not in a Node 24 release up to 24.24.0): it waits for V8's compile threads while one of them waits for the main thread. A script that CI or a release waits for sets `process.exitCode` and lets Node end by itself; `apps/ios/scripts/asc.mjs` throws `Ended` for that (#19050).
-- CI runs short jobs on GitHub's runners and heavy ones on Blacksmith; the [runner guide](ci-runners.md) lists which.
-  On fresh Mac releases, `macos-smoke`, `macos-smoke-rn` and `invariants` consume the signed ZIP while `appcast-deltas` builds
-  Sparkle updates on `macos-26`. Both `gpui-update-smoke` and `publish` require that feed.
-  The release's `macos-tests` run on `blacksmith-6vcpu-macos-27`, except `signed`: `signed-carryover.test.mjs` skips itself
-  anywhere but on GitHub's machines, so keep it in that suite.
-  `intel-launch` stays on `blacksmith-6vcpu-macos-27` for Rosetta 2 (#10622). `engine-ci.yml` `pr-mac` and `main-mac` run on
-  `blacksmith-12vcpu-macos-27` (`main-mac` overlaps `publish.sh`, using `AC_LOCK_ROOT=$dest/.locks`, with `mac_tree.sh pack`).
-  Linux x64 uses 8 vCPUs for all `ci-package` builds, including full CI, and 16 vCPUs for versioned releases.
-  Each non-release Linux display smoke and install suite runs on its own 8-vCPU Blacksmith runner (Arm64 smokes on the Arm one).
-  Versioned Linux builds fan out to three free native packaging jobs per CPU. The tar lane runs X11 and
-  Wayland and publishes Arch and CLI assets. On x64, Debian runs the Widevine and Debian smokes alongside
-  its install test, while RPM and AppImage share the third runner. Keep each runner within two browser slots.
-  To run `python3 -m unittest discover -s scripts/build/linux -p 'test_*.py'` on macOS, put Bash 5 and Python 3.12+
+- After the free vouch gate, `ci.yml` runs Rust checks on 16-vCPU Blacksmith Ubuntu and other checks on 8 vCPUs.
+  Linux tests and the CLI use native 8-vCPU Blacksmith Ubuntu runners on x64 and Arm64. The Mac CLI uses
+  `blacksmith-6vcpu-macos-26`. Windows x64 tests run on `blacksmith-8vcpu-windows-2025` and Arm64 tests stay
+  on GitHub's `windows-11-arm`. Release test runners are unchanged. See the [runner guide](ci-runners.md).
+- For Mac CI, `scripts/ci/desktop.sh keyboard-build` collects `question_keeps_keyboard` and `appkit_main_thread`
+  on `blacksmith-12vcpu-macos-27`. The unlocked GitHub `macos-26` job runs both from `APPKIT_TEST_DIR` with
+  `ARDIA_REQUIRE_KEYBOARD=1`. A missing executable or failure to acquire the keyboard fails the job.
+- To run `python3 -m unittest discover -s scripts/build/linux -p 'test_*.py'` on macOS, put Bash 5 and Python 3.12+
   on PATH for the container fixture's associative arrays and the tar extraction filter.
 - `linux.yml` starts on what the Linux fixture suites read (the desktop packages' sources, the engine sources, its
   scripts, and the few Mac files the parity fixtures compare against, which `workflow-paths.test.mjs` finds in the
   suites and checks), not on the rest of the Mac, iPhone, Android or Windows native code; `windows-engine-inputs.yml`
   starts on the engine inputs `check_inputs.py` reads; `deploy.yml` starts on `main` only for paths one of its services
   deploys from. Its `docs` and `dashboard` jobs and the site's `build` run on `blacksmith-8vcpu-ubuntu-2404`.
-- `gpui.yml` checks the GPUI workspace on Ubuntu and macOS, with native attached tests on macOS, Linux and
-  Windows. The PR and release rules are in [GPUI CI](#gpui-ci).
-- The heavy workflows (`mobile-core.yml`, `linux.yml`, `rust.yml`, `gpui.yml`, `engine-series.yml`) run their vouch
-  `gate` job only for pull requests from forks. Pushes, manual runs and branches of this repository skip it and start
-  the build at once. A newer push or pull request run cancels the one before it (`engine-series.yml` cancels only
-  superseded pull request runs: each push runs on its own). A new manual run of a topic branch cancels the previous
-  one in `linux.yml`, `kani.yml`, `linux-engine-fixtures.yml` and `perf-gate.yml`; other manual runs, and all on `main`,
-  tags or with a version, each have their own group and are never cancelled.
+- `ci.yml` runs the gate on `ubuntu-24.04` before starting any reusable OS workflow. A newer run for the
+  same pull request cancels its predecessor. Adding `land` or `full-ci` starts a new run.
 - `linux-engine-fixtures.yml` lists the `scripts/lib` files its fixtures reach and leaves out `scripts/build/linux` tests and a few
   scripts none reaches. `workflow-paths.test.mjs` follows the names from the fixtures and fails when a reached file is missing.
 - A push to main scopes `linux.yml`, `windows.yml` and `mobile-core.yml` from everything that changed since main's last
