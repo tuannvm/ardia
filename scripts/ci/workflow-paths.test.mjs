@@ -64,6 +64,24 @@ test("shared checks have the history needed to verify Windows engine pins", () =
   }
 });
 
+test("CI requires the crash-report fixtures on GitHub Ubuntu after vouch", () => {
+  const job = ci.jobs["crash-reports"];
+  assert.ok(job);
+  assert.equal(job.needs, "gate");
+  assert.equal(job.if, "needs.gate.outputs.run == 'true'");
+  assert.equal(job["runs-on"], "ubuntu-24.04");
+  const file = "scripts/build/linux/crash-report-test.test.mjs";
+  const step = job.steps.find((step) => step.run === `node --test ${file}`);
+  assert.equal(step.if, undefined);
+  assert.equal(step.env.ARDIA_REQUIRE_CRASH_FIXTURES, "1");
+  const result = spawnSync(process.execPath, ["--test", "--test-name-pattern=with a made-up app", file], {
+    env: { ...step.env, PATH: "" },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout + result.stderr, /loopback-only network namespace/);
+});
+
 test("Linux and Windows build versioned release hosts and consume the prepared blocker", () => {
   for (const os of ["linux", "windows"]) {
     const { env, jobs } = workflows["_os-" + os];

@@ -104,6 +104,24 @@ jobs:
           save: ${{ steps.rust.outputs.save }}
           main_scope: ${{ steps.rust.outputs.main_scope }}
 
+  crash-reports:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/build/linux
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node --test scripts/build/linux/crash-report-test.test.mjs
+        env:
+          ARDIA_REQUIRE_CRASH_FIXTURES: '1'
+
   macos:
     needs: gate
     if: needs.gate.outputs.run == 'true' && needs.gate.outputs.macos == 'true'

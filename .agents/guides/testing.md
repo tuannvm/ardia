@@ -104,6 +104,8 @@ For plugin restore measurements, add `--control <baseline app> --only launch --s
 - `conventions.yml` starts its test files through `node scripts/ci/select-root-tests.mjs --files …`, which stops a file after 120 s and names the test and the processes that were still running (#19050). `node --test` prints nothing about a file that hangs, and `--test-timeout` can't stop a test that waits in `spawnSync`.
 - **`process.exit()` can freeze Node 24 for good** (nodejs/node#66171, not in a Node 24 release up to 24.24.0): it waits for V8's compile threads while one of them waits for the main thread. A script that CI or a release waits for sets `process.exitCode` and lets Node end by itself; `apps/ios/scripts/asc.mjs` throws `Ended` for that (#19050).
 - After the free vouch gate, `ci.yml` runs Rust checks on 16-vCPU Blacksmith Ubuntu and other checks on 8 vCPUs.
+  A separate GitHub Ubuntu job runs `scripts/build/linux/crash-report-test.test.mjs` with
+  `ARDIA_REQUIRE_CRASH_FIXTURES=1` so a failed network namespace probe fails CI.
   Linux tests and the CLI use native 8-vCPU Blacksmith Ubuntu runners on x64 and Arm64. The Mac CLI uses
   `blacksmith-6vcpu-macos-26`. Windows x64 tests run on `blacksmith-8vcpu-windows-2025` and Arm64 tests stay
   on GitHub's `windows-11-arm`. Release test runners are unchanged. See the [runner guide](ci-runners.md).

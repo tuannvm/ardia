@@ -10,6 +10,8 @@ and `GPUI lint (macOS)` waited up to 30 minutes for a five-minute run. Compare q
 time alone, before moving a job to GitHub.
 
 Every paid job in `ci.yml` depends on the free `ubuntu-24.04` vouch gate.
+The `crash-reports` job stays on GitHub Ubuntu because Blacksmith lacks the loopback-only network namespace
+that the crash-report fixtures require (#19630).
 Keep signing, notarization, publication and native Windows Arm64 verification on GitHub.
 
 The five GitHub Macs serve work that needs an unlocked desktop, Apple credentials or a specific GitHub image.
@@ -34,7 +36,7 @@ re-run a workflow by hand, look at `scripts/dev/agent/ci-lane show`. The switch 
 
 | Label | Used for |
 | - | - |
-| `ubuntu-24.04` | Gates and planning, privileged automation, release jobs and explicit agent checks |
+| `ubuntu-24.04` | Gates and planning, crash-report fixtures, privileged automation, release jobs and explicit agent checks |
 | `ubuntu-24.04-arm` | Native Arm64 release packaging and tests, explicit agent checks |
 | `macos-26` | AppKit and script tests, signing, release and maintenance workflows, PGO training and explicit agent checks |
 | `macos-15` | Explicit agent checks on an older macOS image |
