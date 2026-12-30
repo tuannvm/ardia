@@ -721,6 +721,7 @@ pub struct Extraction {
 pub struct ExtractContext<'a> {
     state: &'a ScopeState,
     overrides: Option<&'a super::apply_batches::Overrides>,
+    pending_apply: Option<&'a IndexSet<String>>,
     queued: std::cell::OnceCell<HashSet<String>>,
     pub now: Millis,
 }
@@ -730,6 +731,7 @@ impl<'a> ExtractContext<'a> {
         ExtractContext {
             state,
             overrides: None,
+            pending_apply: None,
             queued: std::cell::OnceCell::new(),
             now,
         }
@@ -759,6 +761,14 @@ impl<'a> ExtractContext<'a> {
 
     pub fn base_keys(&self, prefix: &str) -> Vec<String> {
         self.state.base_keys_with(prefix)
+    }
+
+    pub fn pending_value(&self, key: &str) -> Option<&Value> {
+        let pending = match self.pending_apply {
+            Some(keys) => keys.contains(key),
+            None => self.state.unapplied.iter().any(|k| k == key),
+        };
+        self.remote(key).filter(|_| pending)
     }
 
     pub fn queued(&self, key: &str) -> bool {
@@ -1161,7 +1171,12 @@ struct Moment<'a> {
     give_up: Millis,
 }
 
-fn changes_of(state: &mut ScopeState, adapter: &mut dyn Adapter, at: Moment) -> Option<Found> {
+fn changes_of(
+    state: &mut ScopeState,
+    adapter: &mut dyn Adapter,
+    at: Moment,
+    pending_apply: Option<&IndexSet<String>>,
+) -> Option<Found> {
     let Moment {
         now,
         waits_now,
@@ -1195,14 +1210,20 @@ fn changes_of(state: &mut ScopeState, adapter: &mut dyn Adapter, at: Moment) -> 
         }
     }
     let first = {
-        let cx = ExtractContext::new(state, now);
+        let cx = ExtractContext {
+            pending_apply,
+            ..ExtractContext::new(state, now)
+        };
         adapter.extract(&cx)?
     };
     let extraction = if state.applying.is_some() {
         let uses_base = adapter.extract_uses_base();
         let saves_whole = adapter.saves_whole();
         let mut again = |state: &ScopeState, overrides: &super::apply_batches::Overrides| {
-            let cx = ExtractContext::with_overrides(state, now, overrides);
+            let cx = ExtractContext {
+                pending_apply,
+                ..ExtractContext::with_overrides(state, now, overrides)
+            };
             adapter.extract(&cx)
         };
         super::apply_batches::recover_batches(
@@ -1323,7 +1344,7 @@ fn candidate_stamps(
     clock: &mut Clock,
     at: Moment,
 ) -> Stamps {
-    let Some(found) = changes_of(state, adapter, at) else {
+    let Some(found) = changes_of(state, adapter, at, None) else {
         return Stamps::new();
     };
     found
@@ -1348,9 +1369,10 @@ fn publish_adapter(
     device: &str,
     stamps: Option<&Stamps>,
     at: Moment,
+    pending_apply: Option<&IndexSet<String>>,
 ) -> HashSet<String> {
     let mut published = HashSet::new();
-    let Some(found) = changes_of(state, adapter, at) else {
+    let Some(found) = changes_of(state, adapter, at, pending_apply) else {
         return published;
     };
     let mut unbased = Vec::new();
@@ -1935,8 +1957,16 @@ fn sync_cycle(args: SyncScopeArgs) -> Result<CycleResult, TransportError> {
                 candidate_stamps(state, adapter.as_mut(), clock, moment(now())),
             );
         } else {
-            published +=
-                publish_adapter(state, adapter.as_mut(), clock, device, None, moment(now())).len();
+            published += publish_adapter(
+                state,
+                adapter.as_mut(),
+                clock,
+                device,
+                None,
+                moment(now()),
+                None,
+            )
+            .len();
         }
     }
     flush(state, transport, scope, device, now, &mut options)?;
@@ -1979,6 +2009,7 @@ fn sync_cycle(args: SyncScopeArgs) -> Result<CycleResult, TransportError> {
                 device,
                 stamps.get(&i),
                 moment(now()),
+                Some(&keys),
             )
         };
         published += late.len();
@@ -2037,6 +2068,7 @@ fn sync_cycle(args: SyncScopeArgs) -> Result<CycleResult, TransportError> {
                 device,
                 stamps.get(&i),
                 moment(now()),
+                Some(&keys),
             );
             published += raced.len();
             for key in &raced {
@@ -2140,6 +2172,34 @@ fn sync_cycle(args: SyncScopeArgs) -> Result<CycleResult, TransportError> {
 mod rest_value_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn pending_values_follow_the_current_apply_set_after_pull() {
+        let mut state = ScopeState::default();
+        for key in ["t:retry", "t:fresh", "t:stored"] {
+            state.put_record(
+                key,
+                SyncRecord {
+                    h: "000000000000100:0000:dev-a".into(),
+                    v: json!(key),
+                    o: ("dev-a".into(), 1),
+                },
+            );
+        }
+        state.unapplied.push("t:retry".into());
+        let before = ExtractContext::new(&state, 0);
+        assert_eq!(before.pending_value("t:retry"), Some(&json!("t:retry")));
+        assert_eq!(before.pending_value("t:stored"), None);
+        let keys = IndexSet::from(["t:fresh".to_owned(), "t:gone".to_owned()]);
+        let after = ExtractContext {
+            pending_apply: Some(&keys),
+            ..before
+        };
+        assert_eq!(after.pending_value("t:fresh"), Some(&json!("t:fresh")));
+        assert_eq!(after.pending_value("t:gone"), None);
+        assert_eq!(after.pending_value("t:retry"), None);
+        assert_eq!(after.pending_value("t:stored"), None);
+    }
 
     #[test]
     fn rest_value_matches_full_serialization_without_records_base_or_applying() {
