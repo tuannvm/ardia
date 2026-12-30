@@ -1474,6 +1474,9 @@ impl LittleArdiaWindowView {
         let catcher_shown = panel_open || history_menu.is_some() || popup.is_some();
         let panel_layer = crate::omnibox::motion::panel_layer(&chrome, &self.panel, window, cx);
         let menu = self.menu.clone();
+        if menu.is_none() {
+            crate::popovers::context_menu::forget_cached_menu(&self.window_id);
+        }
         let page_full = self.state.fullscreen_tab(self.window_id.as_str()).is_some();
         div()
             .id("little-ardia")
@@ -1554,8 +1557,8 @@ impl LittleArdiaWindowView {
                     ))
                     .with_priority(overlay_layers::OVERLAY_CATCHER_PRIORITY),
                 )
-                .child(crate::popovers::context_menu::context_menu(
-                    &chrome, &target, at,
+                .child(crate::popovers::context_menu::context_menu_cached(
+                    &chrome, &state, &target, at,
                 ))
             })
             .when(catcher_shown, |this| {
