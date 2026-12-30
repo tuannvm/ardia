@@ -53,6 +53,7 @@ public final class WebSession {
   @ObservationIgnored public internal(set) var neverSave = NeverSaveList()
   @ObservationIgnored private var pendingSaves: [UUID: PendingSave] = [:]
   @ObservationIgnored public var background: any BackgroundWork = ImmediateBackgroundWork()
+  @ObservationIgnored private var sessionGeneration = 0
   @ObservationIgnored private var keptTabIDs: Set<String>?
   @ObservationIgnored private var warmView: WKWebView?
   @ObservationIgnored private lazy var preferences: WKPreferences = {
@@ -239,7 +240,32 @@ public final class WebSession {
     isFloatingVideo || mediaTabs.contains { $0.state.media?.isVideo == true && $0.state.media?.state == .playing }
   }
 
+  public func forgetHistory(in snapshot: CoreTabsSnapshot, covers: (String, String?) -> Bool) async {
+    let generation = sessionGeneration
+    let open = snapshot.tabs.filter { !$0.isPrivate }
+    for core in open {
+      tabs[core.id]?.forgetHistory { covers($0, core.spaceId) }
+    }
+    for core in open {
+      let id = core.id
+      let saved = await sessions.load(id)
+      guard generation == sessionGeneration else { return }
+      if let keptTabIDs, !keptTabIDs.contains(id) { continue }
+      let tab = tabs[id]
+      if let saved {
+        if let trimmed = SessionHistory.trimming(saved, removed: { covers($1, core.spaceId) }) {
+          if trimmed != saved && !sessions.save(trimmed, for: id) { sessions.remove(id) }
+        } else {
+          sessions.remove(id)
+        }
+      }
+      await tab?.finishHistoryRemoval { covers($0, core.spaceId) }
+    }
+    await sessions.flushed()
+  }
+
   public func closeAllPages() {
+    sessionGeneration &+= 1
     closePeek()
     for tab in tabs.values { tab.discard() }
     tabs.removeAll()

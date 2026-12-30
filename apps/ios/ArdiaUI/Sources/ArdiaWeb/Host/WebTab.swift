@@ -37,6 +37,7 @@ public final class WebTab: NSObject {
   private var steadyOffsetY: CGFloat?
   private var applyingInsets = false
   private var pendingState: Data?
+  private var removedItems = Set<WKBackForwardListItem>()
   private var refusedSite: UntrustedSite?
   private var committedGeneration = 0
   private var startedGeneration = 0
@@ -358,23 +359,60 @@ public final class WebTab: NSObject {
     afterHistoryRepair { [weak self] in self?.requested($0.go(to: step.item), traversalTarget: step.item.url) }
   }
 
-  public func goBack() {
-    session?.model?.personActed()
-    state.failure = nil
-    afterHistoryRepair { [weak self] in
-      let target = $0.backForwardList.backItem
-      self?.stopUnshownPage(ifCanStep: $0.canGoBack)
-      self?.requested($0.goBack(), to: target)
-    }
+  func finishHistoryRemoval(_ covers: (String) -> Bool) async {
+    await restoring?.value
+    forgetHistory(covers)
+    if !removedItems.isEmpty { saveState() }
   }
 
-  public func goForward() {
+  func forgetHistory(_ covers: (String) -> Bool) {
+    guard !isPrivate else { return }
+    if let pendingState { self.pendingState = SessionHistory.trimming(pendingState) { covers($1) } }
+    guard let view = webView else { return }
+    let list = view.backForwardList
+    for item in list.backList + list.forwardList where covers(item.url.absoluteString) {
+      removedItems.insert(item)
+    }
+    refreshHistory(view)
+  }
+
+  private func historyTarget(_ view: WKWebView, forward: Bool) -> WKBackForwardListItem? {
+    let list = view.backForwardList
+    if forward { return list.forwardList.first { !removedItems.contains($0) } }
+    return list.backList.last { !removedItems.contains($0) }
+  }
+
+  private func refreshHistory(_ view: WKWebView) {
+    if !removedItems.isEmpty {
+      let list = view.backForwardList
+      removedItems.formIntersection(list.backList + list.forwardList)
+      applySwipeNavigation(session?.swipeNavigation ?? .screenEdges)
+    }
+    state.canGoBack = removedItems.isEmpty ? view.canGoBack : historyTarget(view, forward: false) != nil
+    state.canGoForward = removedItems.isEmpty ? view.canGoForward : historyTarget(view, forward: true) != nil
+  }
+
+  public func goBack() { step(forward: false) }
+
+  public func goForward() { step(forward: true) }
+
+  private func step(forward: Bool) {
     session?.model?.personActed()
     state.failure = nil
     afterHistoryRepair { [weak self] in
-      let target = $0.backForwardList.forwardItem
-      self?.stopUnshownPage(ifCanStep: $0.canGoForward)
-      self?.requested($0.goForward(), to: target)
+      if let self, !removedItems.isEmpty {
+        guard let target = historyTarget($0, forward: forward) else { return }
+        stopUnshownPage(ifCanStep: true)
+        requested($0.go(to: target), to: target)
+      } else if forward {
+        let target = $0.backForwardList.forwardItem
+        self?.stopUnshownPage(ifCanStep: $0.canGoForward)
+        self?.requested($0.goForward(), to: target)
+      } else {
+        let target = $0.backForwardList.backItem
+        self?.stopUnshownPage(ifCanStep: $0.canGoBack)
+        self?.requested($0.goBack(), to: target)
+      }
     }
   }
 
@@ -518,7 +556,17 @@ public final class WebTab: NSObject {
   func saveState(forUnload: Bool = false) -> Data? {
     let persistent = !isPrivate && !isPeek
     guard persistent || forUnload, historyRepair == nil, !(stoppedLoad.isDropped && isPageSaved), let webView, webView.url != nil,
-      let data = webView.interactionState as? Data else { return nil }
+      let raw = webView.interactionState as? Data else { return nil }
+    var data = raw
+    if !removedItems.isEmpty {
+      let list = webView.backForwardList
+      let items = list.backList + [list.currentItem].compactMap { $0 } + list.forwardList
+      guard let trimmed = SessionHistory.trimming(raw, removed: { index, url in
+        if items.indices.contains(index), items[index].url.absoluteString == url { return removedItems.contains(items[index]) }
+        return removedItems.contains { $0.url.absoluteString == url }
+      }) else { return nil }
+      data = trimmed
+    }
     if persistent, session?.sessions.save(data, for: id) == true {
       savedNavigation = webView.url == lastCommittedURL ? navigationCounter : nil
     }
@@ -669,7 +717,8 @@ public final class WebTab: NSObject {
   }
 
   func applySwipeNavigation(_ mode: SwipeNavigationMode) {
-    webView?.allowsBackForwardNavigationGestures = mode != .disabled
+    webView?.allowsBackForwardNavigationGestures = mode != .disabled && removedItems.isEmpty
+    edgeSwipe?.filtersHistory = !removedItems.isEmpty
     edgeSwipe?.apply(mode)
   }
 
@@ -720,6 +769,7 @@ public final class WebTab: NSObject {
   }
 
   private func teardown(_ view: WKWebView) {
+    removedItems.removeAll()
     blockerWait?.cancel()
     blockerWait = nil
     historyRepair = nil
@@ -784,7 +834,10 @@ public final class WebTab: NSObject {
         tab.pressStop()
       }
     }
-    watch(\.url) { tab, _ in tab.urlChanged(tab.pageURL) }
+    watch(\.url) { tab, view in
+      if !tab.removedItems.isEmpty { tab.refreshHistory(view) }
+      tab.urlChanged(tab.pageURL)
+    }
     watch(\.title) { tab, view in
       let title = Self.title(of: view)
       if tab.state.title != title, !title.isEmpty || view.url != nil {
@@ -798,8 +851,8 @@ public final class WebTab: NSObject {
     watch(\.hasOnlySecureContent) { tab, _ in tab.securityChanged() }
     watch(\.cameraCaptureState) { tab, _ in tab.captureChanged() }
     watch(\.microphoneCaptureState) { tab, _ in tab.captureChanged() }
-    watch(\.canGoBack) { tab, view in tab.state.canGoBack = view.canGoBack }
-    watch(\.canGoForward) { tab, view in tab.state.canGoForward = view.canGoForward }
+    watch(\.canGoBack) { tab, view in tab.refreshHistory(view) }
+    watch(\.canGoForward) { tab, view in tab.refreshHistory(view) }
     watch(\.themeColor) { tab, view in tab.themeChanged(view.themeColor) }
     watch(\.underPageBackgroundColor) { tab, view in
       guard view.url != nil || tab.state.backgroundColor == nil else { return }
