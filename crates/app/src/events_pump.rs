@@ -1561,7 +1561,9 @@ impl AppCoordinator {
             | EngineEvent::AutofillSuggestionsShown { .. }
             | EngineEvent::ContextMenuShown { .. }
             | EngineEvent::Responsive { .. } => {}
-            EngineEvent::PageQuestionShown { tab } => self.page_question_shown(tab),
+            EngineEvent::PageQuestionShown { tab, before_unload } => {
+                self.page_question_shown(tab, before_unload)
+            }
             EngineEvent::NavigationBecameDownload { tab, url } => {
                 self.little_page_became_download(tab, url);
             }
@@ -3486,7 +3488,12 @@ fn touches_the_ledger(event: &EngineEvent) -> bool {
     event.prompt().is_some()
         || matches!(
             event,
-            EngineEvent::QuitCancelled | EngineEvent::WillShutDown
+            EngineEvent::QuitCancelled
+                | EngineEvent::WillShutDown
+                | EngineEvent::PageQuestionShown {
+                    before_unload: true,
+                    ..
+                }
         )
         || matches!(event, EngineEvent::MenuCommand { command, .. } if command == "terminateUnanswered")
 }

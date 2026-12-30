@@ -583,7 +583,10 @@ fn decode_tab_event(name: &str, tab: EngineTabId, event: &Value) -> Option<Engin
         },
         "unresponsive" => EngineEvent::Unresponsive { tab },
         "responsive" => EngineEvent::Responsive { tab },
-        "questionShown" => EngineEvent::PageQuestionShown { tab },
+        "questionShown" => EngineEvent::PageQuestionShown {
+            tab,
+            before_unload: flag(event, "beforeUnload"),
+        },
         "mediaAccess" => EngineEvent::MediaAccessChanged {
             tab,
             access: typed(event, "access")?,
@@ -762,7 +765,17 @@ mod tests {
         let cases = [
             (
                 json!({"event": "questionShown", "tab": 1}),
-                EngineEvent::PageQuestionShown { tab: tab(1) },
+                EngineEvent::PageQuestionShown {
+                    tab: tab(1),
+                    before_unload: false,
+                },
+            ),
+            (
+                json!({"event": "questionShown", "tab": 1, "beforeUnload": true}),
+                EngineEvent::PageQuestionShown {
+                    tab: tab(1),
+                    before_unload: true,
+                },
             ),
             (
                 json!({"event": "title", "tab": 1, "title": "Hi"}),
