@@ -29,6 +29,7 @@
 #include "ardia/win/extension_view_policy.h"
 #include "ardia/win/frame_view.h"
 #include "ardia/win/hooks.h"
+#include "ardia/win/link_sender.h"
 #include "ardia/win/main.h"
 #include "ardia/win/page_links.h"
 #include "ardia/win/private_sessions.h"
@@ -873,7 +874,16 @@ void Host::Call(const std::string& verb,
     return;
   }
   if (verb == "tab.call") {
-    content::WebContents* contents = Find(Text(args, "key"));
+    const std::string key = Text(args, "key");
+    if (auto found = extension_views_.find(key);
+        found != extension_views_.end()) {
+      const ardia::desktop::DesktopExtensionView& view = *found->second.view;
+      const HWND hwnd = WindowOfNative(view.native_window());
+      std::move(reply).Run(base::Value(ardia::desktop::CallDesktopExtensionView(
+          view.contents(), Text(args, "method"), hwnd && ::GetFocus() == hwnd)));
+      return;
+    }
+    content::WebContents* contents = Find(key);
     if (!contents) {
       std::move(reply).Run(base::Value(Error("no such tab")));
       return;
@@ -1378,6 +1388,8 @@ base::DictValue Host::Info() {
   result.Set("chromiumVersion", std::string(version_info::GetVersionNumber()));
   result.Set("keepAlive", KeepAliveActive());
   result.Set("pageInFront", true);
+  result.Set("openedBy",
+             LinkSender(*base::CommandLine::ForCurrentProcess()));
   result.Set("capabilities",
              base::ListValue().Append(
                  ardia::desktop::kExtensionWindowsCapability));
