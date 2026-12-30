@@ -7,6 +7,8 @@ use crate::epoch::{EngineEpoch, EpochFence, FenceVerdict, Stamped};
 use crate::message::{Command, EngineEvent};
 use crate::surface::{SurfaceFrame, SurfaceSlot};
 
+pub(crate) mod swap;
+
 pub const LIFECYCLE_CAPACITY: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -87,6 +89,7 @@ pub struct EngineClient {
     next_seq: u64,
     dropped_stale_total: u64,
     host_thread: Option<Thread>,
+    swaps: Option<swap::SwapPort>,
 }
 
 pub(crate) fn connect(command_capacity: usize, event_capacity: usize) -> (EngineClient, HostSide) {
@@ -110,6 +113,7 @@ pub(crate) fn connect(command_capacity: usize, event_capacity: usize) -> (Engine
         next_seq: 1,
         dropped_stale_total: 0,
         host_thread: None,
+        swaps: None,
     };
     (
         client,
@@ -131,6 +135,9 @@ impl EngineClient {
     pub fn submit_command(&mut self, command: Command) -> Result<CommandSeq, BackpressureError> {
         if !command.fits_in_a_frame() {
             return Err(BackpressureError::TooLarge(command));
+        }
+        if !self.cancel_hot_swap() {
+            return Err(BackpressureError::EngineReplaced(command));
         }
         let epoch = self.target;
         if self.published_epoch.load(Ordering::Acquire) > epoch.get() {
@@ -255,7 +262,12 @@ impl EngineClient {
                     self.target = stamped.epoch;
                 }
                 EngineEvent::Lost { .. } => {
-                    self.target = stamped.epoch.next().unwrap_or(stamped.epoch);
+                    let last = self.swaps.as_ref().map_or(stamped.epoch, |port| {
+                        stamped
+                            .epoch
+                            .max(EngineEpoch(port.issued.load(Ordering::Acquire)))
+                    });
+                    self.target = last.next().unwrap_or(last);
                 }
                 EngineEvent::CommandAck { seq: acked } | EngineEvent::Resynced { acked, .. } => {
                     self.closing.retain(|closing| {
