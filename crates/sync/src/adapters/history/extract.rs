@@ -6,7 +6,7 @@ use serde_json::Value;
 use state::ProfileId;
 use state::history::{History, HistoryEntry, MAX_ENTRIES};
 use state::sync_engine::scope::{ExtractContext, Extraction};
-use state::sync_engine::{IndexMap, canonical};
+use state::sync_engine::{IndexMap, canonical, hlc_wall};
 use sync_protocol::history::history_since_ms;
 
 use super::{
@@ -43,6 +43,7 @@ fn entry_value(
     cx: &ExtractContext,
     outside: &impl Fn(i64) -> bool,
     ignored: &mut HashSet<String>,
+    replaced: &mut HashSet<String>,
 ) -> Value {
     let local = local_value(entry);
     let Some(base) = cx.base_json(key) else {
@@ -59,6 +60,14 @@ fn entry_value(
     if known.as_ref().is_some_and(|v| outside(v.last_visit())) && cx.state().base.contains_key(key)
     {
         ignored.insert(key.to_owned());
+    }
+    if let Some(base) = &known
+        && let Some(record) = cx.state().records.get(key)
+        && !record.v.is_null()
+        && local.last_visit() < hlc_wall(&record.h)
+        && near(&local.vt, base.last_visit())
+    {
+        replaced.insert(key.to_owned());
     }
     merged_visit(local, known).to_value()
 }
@@ -86,10 +95,10 @@ pub(super) fn extract_full(
     let floor = floor_of(history);
     let outside = |last| last < since || floor.is_some_and(|f| last <= f);
     let mut ignored = HashSet::new();
-    let (mut values, older) = extract_entries(history, now, |key, entry| {
-        entry_value(key, entry, cx, &outside, &mut ignored)
-    });
     let mut replaced = HashSet::new();
+    let (mut values, older) = extract_entries(history, now, |key, entry| {
+        entry_value(key, entry, cx, &outside, &mut ignored, &mut replaced)
+    });
     let mut twice_live = HashSet::new();
     for key in cx.base_keys(HISTORY) {
         if values.contains_key(&key) || older.contains(&key) {
@@ -159,6 +168,7 @@ fn try_incremental(
     let mut values = IndexMap::with_capacity(delta.changed.len());
     let mut older = HashSet::new();
     let mut ignored = HashSet::new();
+    let mut replaced = HashSet::new();
     for entry in delta.changed {
         if !is_web_url(&entry.url) {
             continue;
@@ -168,7 +178,7 @@ fn try_incremental(
             older.insert(key);
             continue;
         }
-        let visit = entry_value(&key, entry, cx, &outside, &mut ignored);
+        let visit = entry_value(&key, entry, cx, &outside, &mut ignored, &mut replaced);
         values.insert(key, visit);
     }
     let mut removed = Vec::with_capacity(delta.removed.len());
@@ -188,6 +198,7 @@ fn try_incremental(
     }
     Some(
         Extraction::of(values)
+            .replacing(move |key| replaced.contains(key))
             .only_removing(removed)
             .ignoring(move |key| {
                 older.contains(key) || ignored.contains(key) || !is_web_url(record_id(HISTORY, key))

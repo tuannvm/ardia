@@ -126,5 +126,14 @@ The history lists `docs`, `docs/` and `docs#part` as one entry, but each address
 `same_page_tests.rs` tries every order of up to five visits, deletions and syncs on two devices, also with one on the old version
 (`before_18490.rs`), and compares them with two old ones. It checks the history list, not the engine's own rows. `SAME_PAGE_STEPS=6` takes half a minute.
 
-What stays, only with six steps and a deletion: next to a device with the old version, 5 of about 600,000 orders lose a visit that
-two old ones keep. In a few orders deleted visits come back, for the same reason as at one address (#18476).
+With six steps and a deletion, a device running the old version can still lose a visit or bring one back.
+
+## Two visits followed by a deletion
+
+When two computers visit the same address before either syncs, one can have both visits while the shared record still has
+only one of them. Sending the combined list later must leave a subsequent deletion in place (#18476). If the list includes
+the last shared visit and every visit predates the record's stamp, sync puts the list one clock tick after that record.
+An equal timestamp can mean a first upload at a new address. Its other visits may still be unknown to the computer
+that deleted the page, so they keep the usual fresh stamp.
+This also works after more than 15 days offline. The age limit on moved addresses protects deletion records from early
+cleanup and doesn't apply to live lists. A new visit still gets the usual fresh stamp.
