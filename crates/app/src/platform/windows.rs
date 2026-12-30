@@ -17,6 +17,8 @@ pub(crate) mod global_hotkey;
 pub(crate) mod hosted_desktop;
 #[path = "../ipc/platform/launch.rs"]
 pub(crate) mod ipc_launch;
+#[path = "../installed_apps/other_platforms.rs"]
+pub(crate) mod launcher_badges;
 #[cfg(test)]
 #[path = "../plugins/os_fs/lease_tests.rs"]
 mod lease_tests;
