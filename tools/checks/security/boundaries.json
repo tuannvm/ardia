@@ -2652,14 +2652,6 @@
       ]
     },
     {
-      "id": "rust-sync-adapter:mobile-sync/src/companion/adapters.rs#SpaceIcons",
-      "source": "sync",
-      "guard": "Only pending local choices for live profiles are published. Peer records are read as optional display icons.",
-      "checks": [
-        "crates/mobile-sync/src/companion/adapters.rs#impl Adapter for SpaceIcons"
-      ]
-    },
-    {
       "id": "rust-sync-adapter:mobile-sync/src/companion/adapters.rs#DeviceAdapter",
       "source": "sync",
       "guard": "Port of sync-adapter:adapters.ts#deviceAdapter for the native iPhone: publishes this phone's own name and kind and its apply ignores what peers wrote; peer device names reach the UI only through the read-only sync view",

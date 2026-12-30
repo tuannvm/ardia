@@ -213,20 +213,6 @@ fn received_of(c: &mut CompanionState) -> Vec<Received> {
     received
 }
 
-impl CompanionState {
-    pub(crate) fn current_view(&self) -> View {
-        let mut view = build_view(&self.scopes, &self.device);
-        if !self.icons.is_empty() {
-            for profile in &mut view.profiles {
-                if let Some(value) = self.icons.get(&format!("pico:{}", profile.sync_id)) {
-                    profile.icon = js::non_empty(value.get("i"));
-                }
-            }
-        }
-        view
-    }
-}
-
 impl Companion {
     pub fn cycle(
         &mut self,
@@ -300,7 +286,7 @@ impl Companion {
             && (dirty || scopes_changed || !self.has_view())
             && let Some(c) = self.state()
         {
-            let view = c.current_view();
+            let view = build_view(&c.scopes, &c.device);
             if self.view_is_new(js_json(&serde_json::to_value(&view).unwrap_or(Value::Null))) {
                 out.view = Some(view);
             }
@@ -310,7 +296,7 @@ impl Companion {
 
     pub fn view(&mut self) -> Result<View, CompanionError> {
         let c = self.state().ok_or(CompanionError::NotLoaded)?;
-        let view = c.current_view();
+        let view = build_view(&c.scopes, &c.device);
         self.view_is_new(js_json(&serde_json::to_value(&view).unwrap_or(Value::Null)));
         Ok(view)
     }

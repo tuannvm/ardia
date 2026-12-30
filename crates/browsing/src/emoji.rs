@@ -195,9 +195,15 @@ mod tests {
     #[test]
     fn whole_word_name_matches_rank_first() {
         let found = search_emoji(&search_terms("Cat"));
-        assert!(!found.is_empty());
-        assert!(found[0].name.split(' ').any(|word| word == "cat"));
-        assert!(search_emoji(&search_terms("zzqqxx")).is_empty());
+        assert!(
+            found
+                .first()
+                .is_some_and(|entry| entry.name.split(' ').any(|word| word == "cat"))
+        );
+        assert_eq!(
+            search_emoji(&search_terms("zzqqxx")),
+            Vec::<&EmojiEntry>::new()
+        );
     }
 
     #[test]

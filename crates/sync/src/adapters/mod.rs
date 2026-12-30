@@ -554,8 +554,8 @@ fn app_adapter_list(cx: &CycleContext) -> Vec<Box<dyn Adapter>> {
         list.push(from_session(settings::adapter(cx)));
     }
     list.push(Box::new(app::SharedDataAdapter::new(cx)));
-    list.push(from_session(Box::new(app::ProfilesAdapter::new(cx))));
     list.push(from_session(Box::new(app::ProfileIcons(cx.clone()))));
+    list.push(from_session(Box::new(app::ProfilesAdapter::new(cx))));
     list.push(from_session(Box::new(app::ProfileThemesAdapter::new(cx))));
     list.push(from_session(Box::new(app::ProfileFlagAdapter::top_apps(
         cx,

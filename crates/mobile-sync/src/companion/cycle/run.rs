@@ -197,29 +197,17 @@ pub(super) fn scopes_run(
     let ghosts: Vec<String> = c.ghosts.iter().map(|g| g.id.clone()).collect();
     let device = run.device.clone();
     let now = float(run.now);
-    let mut adapters: Vec<Box<dyn Adapter>> = vec![Box::new(DeviceAdapter::new(
-        &device,
-        &input.name,
-        run.retiring,
-        &ghosts,
-    ))];
-    if !run.retiring {
-        adapters.push(Box::new(crate::companion::adapters::SpaceIcons(
-            c.icons.clone(),
-        )));
-    }
-    run.scope(c, APP, adapters, false)?;
-    if let Some(app) = c.scopes.get(APP) {
-        c.icons.retain(|key, value| {
-            let Some(id) = key.strip_prefix("pico:") else {
-                return false;
-            };
-            app.records
-                .get(&format!("prof:{id}"))
-                .is_some_and(|r| r.v.is_object())
-                && app.records.get(key).is_none_or(|r| r.v != *value)
-        });
-    }
+    run.scope(
+        c,
+        APP,
+        vec![Box::new(DeviceAdapter::new(
+            &device,
+            &input.name,
+            run.retiring,
+            &ghosts,
+        ))],
+        false,
+    )?;
     prune_queued_logins(c, work, now);
     if run.retiring {
         let profile_scopes: Vec<String> = c

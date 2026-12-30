@@ -36,20 +36,17 @@ impl SyncEngine {
         self.check_live()?;
         self.load()?;
         let (result, _) =
-            self.with_host(|companion, host, _| companion.set_space_icon(id, icon, host));
+            self.with_host(|companion, host, now| companion.set_space_icon(id, icon, host, now));
         mutated(result)?;
-        let view = self
-            .companion
-            .state()
-            .ok_or(SyncError::Refused)?
-            .current_view();
+        let state = self.companion.state().ok_or(SyncError::Refused)?;
+        let view = crate::companion::view::build_view(&state.scopes, &state.device);
         let synced_at_ms = match self.cached_snapshot() {
             CachedSnapshot::Read(previous) => previous.synced_at_ms,
             _ => None,
         };
         let snapshot = Snapshot { view, synced_at_ms };
         self.companion.forget_view();
-        self.save_snapshot(&snapshot)?;
+        let _ = self.save_snapshot(&snapshot);
         Ok(snapshot.view)
     }
 

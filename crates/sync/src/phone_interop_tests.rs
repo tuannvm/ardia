@@ -411,3 +411,43 @@ fn phone_space_icon_edits_preserve_concurrent_desktop_profile_changes() {
         );
     }
 }
+
+#[test]
+fn the_first_phone_icon_does_not_displace_a_pending_desktop_edit() {
+    let (folder, mac) = paired_mac();
+    let mut phone = Phone::pair(&mac, folder.path(), "iconfirstaaaaaaaaaaaaaaaaa");
+    phone.cycle();
+    let id = sync_id_of(&mac);
+    let profile = ProfileId::default_profile();
+    let before = mac.store.snapshot();
+    phone.engine.set_space_icon(&id, Some("🎨")).unwrap();
+    phone.cycle();
+    let later = state::store::now_ms() + 1_000;
+    let device = mac.engine.published().device_id.unwrap();
+    mac.engine.inner.lock().clock = Some(state::sync_engine::Clock::with_clock(
+        &device,
+        None,
+        Arc::new(move || later),
+    ));
+    mac.store
+        .dispatch(Action::UpdateProfile {
+            profile: profile.clone(),
+            patch: state::actions::ProfilePatch {
+                icon: Some(Some("🌙".into())),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    mac_cycles(&mac, 2);
+    let after = mac.store.snapshot();
+    assert_eq!(
+        after.profiles[&profile].name,
+        before.profiles[&profile].name
+    );
+    assert_eq!(
+        after.profiles[&profile].color,
+        before.profiles[&profile].color
+    );
+    assert_eq!(after.profiles[&profile].icon.as_deref(), Some("🌙"));
+    assert_eq!(phone.view().profiles[0].icon.as_deref(), Some("🌙"));
+}

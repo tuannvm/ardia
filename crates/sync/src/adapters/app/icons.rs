@@ -34,9 +34,16 @@ impl Adapter for ProfileIcons {
         let mut values = IndexMap::new();
         for (id, link) in with_shared_owners(&self.0, enabled_links(&self.0)) {
             let key = format!("{}{}", self.prefix(), link.sync_id);
-            if cx.base_json(&key).is_some()
-                && let Some(profile) = state.profiles.get(&id)
-            {
+            let Some(profile) = state.profiles.get(&id) else {
+                continue;
+            };
+            let edited_legacy = !cx.known(&key)
+                && cx
+                    .base(&format!("{PROFILE}{}", link.sync_id))
+                    .is_some_and(|base| {
+                        base.get("i").and_then(Value::as_str) != profile.icon.as_deref()
+                    });
+            if cx.base_json(&key).is_some() || edited_legacy {
                 values.insert(key, json!({"i":profile.icon}));
             }
         }

@@ -10,6 +10,27 @@ import org.junit.Test
 
 class SpaceIconPickerTest {
     @Test
+    fun aSaveFinishesOnceWhetherOrNotTheSheetIsStillOpen() {
+        for (dismiss in listOf(false, true)) {
+            for (saved in listOf(false, true)) {
+                val picker = SpaceIconPickerState()
+                val notices = mutableListOf<String>()
+                lateinit var finish: (Boolean) -> Unit
+                picker.open = true
+                picker.pick({ notices.add(it) }) { finish = it }
+                if (dismiss) picker.dismiss()
+                assertEquals(true, picker.saving)
+                picker.pick({ notices.add(it) }) { error("started a second save") }
+                finish(saved)
+                assertEquals(false, picker.saving)
+                assertEquals(!saved && !dismiss, picker.open)
+                assertEquals(!saved && !dismiss, picker.failed)
+                assertEquals(if (!saved && dismiss) 1 else 0, notices.size)
+            }
+        }
+    }
+
+    @Test
     fun everyDesktopIconHasAUniqueKeyAndRenders() {
         val choices = spaceIconChoices("")
         assertEquals(choices.size, choices.distinctBy { it.icon }.size)

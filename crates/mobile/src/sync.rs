@@ -163,8 +163,8 @@ impl SyncSession {
         self.lane.run(move || work(&mut engine.lock())).await
     }
 
-    fn announce(&self, outcome: &CycleOutcome) {
-        let hub = &self.inner.hub;
+    fn announce(inner: &Inner, outcome: &CycleOutcome) {
+        let hub = &inner.hub;
         hub.send(CoreEvent::SyncStatusChanged {
             status: outcome.status,
             chain_seen: outcome.chain_seen,
@@ -172,9 +172,7 @@ impl SyncSession {
         });
         if let Some(snapshot) = &outcome.snapshot {
             hub.send(CoreEvent::SyncViewChanged);
-            self.inner
-                .spaces
-                .learn(&snapshot.view, &self.inner.store, hub);
+            inner.spaces.learn(&snapshot.view, &inner.store, hub);
         }
         if outcome.status == ChainStatus::Missing && outcome.chain_seen {
             hub.send(CoreEvent::SyncNeedsAttention {
@@ -211,20 +209,20 @@ impl SyncSession {
         let ticket = self.cancel.ticket();
         checked_text(&local.device_name, "device name")?;
         let deadline = cycle_deadline(deadline_ms);
-        let desk = self.inner.desk.clone();
+        let inner = Arc::clone(&self.inner);
         let outcome = self
             .with_engine(move |engine| {
-                desk.drain_quietly(engine, now_ms());
+                inner.desk.drain_quietly(engine, now_ms());
                 let outcome = engine.cycle_since(ticket, &local, retiring, Some(deadline));
-                desk.drain_quietly(engine, now_ms());
+                inner.desk.drain_quietly(engine, now_ms());
+                if let Ok(outcome) = &outcome {
+                    Self::announce(&inner, outcome);
+                }
                 Ok(outcome)
             })
             .await?;
         match outcome {
-            Ok(outcome) => {
-                self.announce(&outcome);
-                Ok(outcome.into())
-            }
+            Ok(outcome) => Ok(outcome.into()),
             Err(error) => {
                 if error == SyncError::StateUnreadable {
                     self.inner.hub.send(CoreEvent::SyncNeedsAttention {
@@ -299,16 +297,14 @@ impl SyncSession {
         {
             return Err(CoreError::invalid("icon", InvalidReason::Malformed));
         }
-        let view = self
-            .with_engine(
-                move |engine| Ok(engine.set_space_icon(&profile_sync_id, icon.as_deref())?),
-            )
-            .await?;
-        self.inner
-            .spaces
-            .learn(&view, &self.inner.store, &self.inner.hub);
-        self.inner.hub.send(CoreEvent::SyncViewChanged);
-        Ok(view.into())
+        let inner = Arc::clone(&self.inner);
+        self.with_engine(move |engine| {
+            let view = engine.set_space_icon(&profile_sync_id, icon.as_deref())?;
+            inner.spaces.learn(&view, &inner.store, &inner.hub);
+            inner.hub.send(CoreEvent::SyncViewChanged);
+            Ok(view.into())
+        })
+        .await
     }
 
     pub async fn add_bookmark(
@@ -513,4 +509,46 @@ pub fn sync_prepare_fresh(
         &device_id,
         &ghosts,
     )?)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::delivery_tests::Rig;
+    use crate::tests::phone_browsing;
+
+    #[tokio::test]
+    async fn space_icon_is_current_in_both_cycle_reply_orders() {
+        for delayed in [true, false] {
+            let rig = Rig::new().await;
+            let (session, profile) = rig.paired().await;
+            session.forget_view().await.unwrap();
+            let (release, wait) = std::sync::mpsc::channel();
+            let mut hold = std::pin::pin!(session.lane.run(move || {
+                wait.recv().unwrap();
+                Ok(())
+            }));
+            let mut cycle = std::pin::pin!(session.cycle(phone_browsing(), false, None));
+            tokio::select! {
+                biased;
+                _ = hold.as_mut() => panic!("lane released early"),
+                _ = cycle.as_mut() => panic!("cycle passed the held lane"),
+                () = std::future::ready(()) => {}
+            }
+            release.send(()).unwrap();
+            hold.await.unwrap();
+            if !delayed {
+                cycle.as_mut().await.unwrap();
+            }
+            session
+                .set_space_icon(profile.clone(), Some("🎨".into()))
+                .await
+                .unwrap();
+            if delayed {
+                cycle.await.unwrap();
+            }
+            let spaces = rig.core.tabs().spaces();
+            let space = spaces.iter().find(|s| s.id == profile).unwrap();
+            assert_eq!(space.icon.as_deref(), Some("🎨"));
+        }
+    }
 }
