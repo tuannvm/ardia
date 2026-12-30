@@ -79,7 +79,7 @@ fn settle(macs: &[&Mac]) {
     }
 }
 
-fn pins(s: &BrowserState) -> Vec<String> {
+pub(super) fn pins(s: &BrowserState) -> Vec<String> {
     let members = pinned_group_members(&s.groups);
     let mut pins = Vec::new();
     for t in s.tabs.values() {
@@ -268,7 +268,7 @@ fn last_stamp(m: &Mac) -> String {
     synced.unwrap_or_default().max(edited)
 }
 
-fn change_next(later: &Mac, earlier: &Mac, now: i64) {
+pub(super) fn change_next(later: &Mac, earlier: &Mac, now: i64) {
     let (before, own) = (last_stamp(earlier), last_stamp(later));
     let device = later.engine.doc.lock().device_id.clone();
     let clock = || {
