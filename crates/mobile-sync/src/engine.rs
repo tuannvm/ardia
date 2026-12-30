@@ -465,15 +465,7 @@ impl SyncEngine {
             synced_at_ms: Some(now),
         });
         if let Some(snapshot) = &snapshot {
-            let written = serde_json::to_vec(snapshot)
-                .map_err(|e| SyncError::Sync(e.to_string()))
-                .and_then(|json| {
-                    write_sealed(self.store.as_ref(), &self.keys, LocalFile::Snapshot, &json)
-                });
-            if written.is_err() {
-                self.companion.forget_view();
-                return Err(SyncError::CouldNotSave);
-            }
+            self.save_snapshot(snapshot)?;
         }
         Ok(CycleOutcome {
             status: output.status,
@@ -506,6 +498,19 @@ impl SyncEngine {
             changed: output.changed as u64,
             chain_seen: self.chain_seen.get(),
         })
+    }
+
+    fn save_snapshot(&mut self, snapshot: &Snapshot) -> Result<(), SyncError> {
+        let written = serde_json::to_vec(snapshot)
+            .map_err(|e| SyncError::Sync(e.to_string()))
+            .and_then(|json| {
+                write_sealed(self.store.as_ref(), &self.keys, LocalFile::Snapshot, &json)
+            });
+        if written.is_err() {
+            self.companion.forget_view();
+            return Err(SyncError::CouldNotSave);
+        }
+        Ok(())
     }
 
     pub fn cached_snapshot(&self) -> CachedSnapshot {

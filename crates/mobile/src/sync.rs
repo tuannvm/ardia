@@ -287,6 +287,30 @@ impl SyncSession {
             .await
     }
 
+    pub async fn set_space_icon(
+        &self,
+        profile_sync_id: String,
+        icon: Option<String>,
+    ) -> CoreResult<SyncView> {
+        checked_text(&profile_sync_id, "profile")?;
+        if icon
+            .as_deref()
+            .is_some_and(|value| browsing::icon_face::icon_face(value).is_none())
+        {
+            return Err(CoreError::invalid("icon", InvalidReason::Malformed));
+        }
+        let view = self
+            .with_engine(
+                move |engine| Ok(engine.set_space_icon(&profile_sync_id, icon.as_deref())?),
+            )
+            .await?;
+        self.inner
+            .spaces
+            .learn(&view, &self.inner.store, &self.inner.hub);
+        self.inner.hub.send(CoreEvent::SyncViewChanged);
+        Ok(view.into())
+    }
+
     pub async fn add_bookmark(
         &self,
         url: String,

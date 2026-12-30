@@ -86,6 +86,7 @@ pub struct CompanionState {
     pub scopes: IndexMap<String, ScopeState>,
     pub sends: Vec<PendingSend>,
     pub acks: Vec<Ack>,
+    pub icons: IndexMap<String, Value>,
     pub bookmarks: Vec<BookmarkOp>,
     pub logins: Vec<PendingLogin>,
     pub floors: IndexMap<String, Stamps>,
@@ -179,6 +180,7 @@ impl CompanionState {
             scopes: parsed,
             sends: field(&mut fields, "sends")?,
             acks: field(&mut fields, "acks")?,
+            icons: field(&mut fields, "spaceIcons")?,
             bookmarks: field(&mut fields, "bookmarks")?,
             logins: field(&mut fields, "logins")?,
             floors: field(&mut fields, "floors")?,
@@ -216,6 +218,9 @@ impl CompanionState {
         );
         out.insert("sends".into(), to_json(&self.sends));
         out.insert("acks".into(), to_json(&self.acks));
+        if !self.icons.is_empty() {
+            out.insert("spaceIcons".into(), to_json(&self.icons));
+        }
         out.insert("bookmarks".into(), to_json(&self.bookmarks));
         out.insert("floors".into(), to_json(&self.floors));
         out.insert("pulled".into(), to_json(&self.pulled));
@@ -270,6 +275,7 @@ impl CompanionState {
             scopes,
             to_json(&self.sends),
             to_json(&self.acks),
+            to_json(&self.icons),
             to_json(&self.bookmarks),
             to_json(&self.logins),
             to_json(&self.floors),

@@ -1,4 +1,4 @@
-use super::{HistoryRemoval, ReceivedTab, SyncEngine, float};
+use super::{CachedSnapshot, HistoryRemoval, ReceivedTab, Snapshot, SyncEngine, float};
 use crate::companion::{
     BookmarkInput, CompanionError, LoginInput, Mutation, ProfileKey, RemovalsDone, Saved,
     SendInput, SendState,
@@ -28,6 +28,31 @@ pub(super) fn saved(result: Result<Saved, CompanionError>) -> Result<(), SyncErr
 }
 
 impl SyncEngine {
+    pub fn set_space_icon(
+        &mut self,
+        id: &str,
+        icon: Option<&str>,
+    ) -> Result<crate::companion::View, SyncError> {
+        self.check_live()?;
+        self.load()?;
+        let (result, _) =
+            self.with_host(|companion, host, _| companion.set_space_icon(id, icon, host));
+        mutated(result)?;
+        let view = self
+            .companion
+            .state()
+            .ok_or(SyncError::Refused)?
+            .current_view();
+        let synced_at_ms = match self.cached_snapshot() {
+            CachedSnapshot::Read(previous) => previous.synced_at_ms,
+            _ => None,
+        };
+        let snapshot = Snapshot { view, synced_at_ms };
+        self.companion.forget_view();
+        self.save_snapshot(&snapshot)?;
+        Ok(snapshot.view)
+    }
+
     pub fn send(
         &mut self,
         url: &str,

@@ -375,6 +375,15 @@ class AndroidSync(
 
     val canSend: Boolean get() = session != null
 
+    suspend fun setSpaceIcon(id: String, icon: String?): Boolean {
+        val current = session ?: return false
+        val view = try { current.setSpaceIcon(id, icon) } catch (_: CoreException) { return false }
+        if (session !== current) return false
+        showView(view, null)
+        scope.launch { cycleNow() }
+        return true
+    }
+
     suspend fun send(url: String, title: String, toDeviceId: String, profileSyncId: String, key: String = UUID.randomUUID().toString().lowercase()): Boolean {
         val current = session ?: return false
         return try {

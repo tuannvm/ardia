@@ -2466,6 +2466,14 @@
       ]
     },
     {
+      "id": "rust-sync-adapter:sync/src/adapters/app/icons.rs#ProfileIcons",
+      "source": "sync",
+      "guard": "Only a string or explicit null updates the icon on an enabled linked profile or its shared owner. Other profile fields are untouched.",
+      "checks": [
+        "crates/sync/src/adapters/app/icons.rs#impl Adapter for ProfileIcons"
+      ]
+    },
+    {
       "id": "rust-sync-adapter:sync/src/adapters/app.rs#ProfilesAdapter",
       "source": "sync",
       "guard": "Port of sync-adapter:profileAdapters.ts#profilesAdapter: profile records decoded before use",
@@ -2641,6 +2649,14 @@
         "crates/sync/src/remote_tab.rs#sendable_url",
         "crates/sync/src/tests.rs#a_sent_tab_or_a_recent_device_tab_opens_only_an_http_or_https_page",
         "crates/ui/src/tests/host_data.rs#a_recent_device_tab_opens_through_the_checked_sync_action"
+      ]
+    },
+    {
+      "id": "rust-sync-adapter:mobile-sync/src/companion/adapters.rs#SpaceIcons",
+      "source": "sync",
+      "guard": "Only pending local choices for live profiles are published. Peer records are read as optional display icons.",
+      "checks": [
+        "crates/mobile-sync/src/companion/adapters.rs#impl Adapter for SpaceIcons"
       ]
     },
     {

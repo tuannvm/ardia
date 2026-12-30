@@ -49,6 +49,25 @@ impl Companion {
         ))
     }
 
+    pub fn set_space_icon(
+        &mut self,
+        id: &str,
+        icon: Option<&str>,
+        host: &dyn Host,
+    ) -> Result<Mutation, CompanionError> {
+        if !self.is_live(id) {
+            return Ok(Mutation::REFUSED);
+        }
+        let c = self.state_mut()?;
+        let previous = c.icons.clone();
+        c.icons.insert(format!("pico:{id}"), json!({"i":icon}));
+        let saved = self.save(true, host);
+        if !saved {
+            self.state_mut()?.icons = previous;
+        }
+        Ok(Mutation::saved(saved))
+    }
+
     pub fn send(&mut self, input: &SendInput, host: &dyn Host) -> Result<Mutation, CompanionError> {
         if !self.is_live(&input.profile) {
             self.state_mut()?;

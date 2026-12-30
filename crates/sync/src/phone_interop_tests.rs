@@ -324,3 +324,90 @@ fn the_macs_rust_sync_applies_what_the_phone_wrote() {
         logins.iter().map(|(o, u, _)| (o, u)).collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn phone_space_icon_edits_preserve_concurrent_desktop_profile_changes() {
+    use state::actions::ProfilePatch;
+    const ICON_PHONE: &str = "iphonecccccccccccccccccccc";
+    for desktop_first in [true, false] {
+        let (folder, mac) = paired_mac();
+        let mut phone = Phone::pair(&mac, folder.path(), ICON_PHONE);
+        phone.cycle();
+        let id = sync_id_of(&mac);
+        let profile = ProfileId::default_profile();
+        let edit = |patch| {
+            mac.store
+                .dispatch(Action::UpdateProfile {
+                    profile: profile.clone(),
+                    patch,
+                })
+                .unwrap();
+        };
+        assert!(phone.engine.set_space_icon("missing", None).is_err());
+        let profile_record = || {
+            mac.engine.inner.lock().scopes[super::APP_SCOPE].records[&format!("prof:{id}")].clone()
+        };
+        let original = profile_record();
+        phone.engine.set_space_icon(&id, Some("🎨")).unwrap();
+        phone.cycle();
+        mac_cycles(&mac, 3);
+        assert_eq!(profile_record(), original);
+        for icon in [Some("🚀"), Some("symbol:house.fill"), None] {
+            let local = phone.engine.set_space_icon(&id, icon).unwrap();
+            assert_eq!(
+                local
+                    .profiles
+                    .iter()
+                    .find(|p| p.sync_id == id)
+                    .unwrap()
+                    .icon
+                    .as_deref(),
+                icon
+            );
+            let mobile_sync::CachedSnapshot::Read(snapshot) = phone.engine.cached_snapshot() else {
+                panic!("missing saved view")
+            };
+            assert_eq!(snapshot.view, local);
+            let name = format!("Work {}", icon.unwrap_or("plain"));
+            edit(ProfilePatch {
+                name: Some(name.clone()),
+                color: Some(theme::ProfileColor::Green),
+                ..Default::default()
+            });
+            if desktop_first {
+                mac_cycles(&mac, 1);
+            }
+            phone.cycle();
+            mac_cycles(&mac, 2);
+            let state = mac.store.snapshot();
+            let current = &state.profiles[&profile];
+            assert_eq!(current.name, name);
+            assert_eq!(current.color.preset(), theme::ProfileColor::Green);
+            assert_eq!(current.icon.as_deref(), icon);
+            let remote = phone
+                .view()
+                .profiles
+                .into_iter()
+                .find(|p| p.sync_id == id)
+                .unwrap();
+            assert_eq!(remote.name, name);
+            assert_eq!(remote.icon.as_deref(), icon);
+        }
+        edit(ProfilePatch {
+            icon: Some(Some("🌙".into())),
+            ..Default::default()
+        });
+        mac_cycles(&mac, 2);
+        assert_eq!(
+            phone
+                .view()
+                .profiles
+                .iter()
+                .find(|p| p.sync_id == id)
+                .unwrap()
+                .icon
+                .as_deref(),
+            Some("🌙")
+        );
+    }
+}

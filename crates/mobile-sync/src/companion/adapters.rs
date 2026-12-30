@@ -131,6 +131,44 @@ fn ghost_keys(prefix: &str, ghosts: &[String]) -> HashSet<String> {
     ghosts.iter().map(|g| format!("{prefix}{g}")).collect()
 }
 
+pub struct SpaceIcons(pub IndexMap<String, Value>);
+
+impl Adapter for SpaceIcons {
+    fn prefix(&self) -> &'static str {
+        "pico:"
+    }
+
+    fn publish_after_pull(&self) -> bool {
+        true
+    }
+
+    fn extract(&mut self, cx: &ExtractContext) -> Option<Extraction> {
+        let mut values = self.0.clone();
+        values.retain(|key, value| {
+            let Some(id) = key.strip_prefix(self.prefix()) else {
+                return false;
+            };
+            cx.remote(&format!("prof:{id}"))
+                .is_some_and(Value::is_object)
+                && cx.remote(key) != Some(value)
+        });
+        Some(
+            Extraction::of(values)
+                .ignoring(|_| true)
+                .republishing(|_| true),
+        )
+    }
+
+    fn apply(
+        &mut self,
+        _: &IndexMap<String, Value>,
+        _: &IndexSet<String>,
+        _: &ApplyRecords,
+    ) -> bool {
+        true
+    }
+}
+
 pub struct DeviceAdapter {
     key: String,
     name: String,
