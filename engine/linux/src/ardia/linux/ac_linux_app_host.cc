@@ -314,7 +314,6 @@ using linux_app::X11WindowOfNative;
 
 constexpr char kHostedPageWindowClass[] = "ardia-hosted-page";
 constexpr char kSharedWaylandDisplaySwitch[] = "ardia-shared-wayland-display";
-constexpr char kWaylandFellBackSwitch[] = "ardia-wayland-fell-back";
 
 const char* HostedPageWindowClass(const BrowserWindowInterface* browser) {
   return browser && browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
@@ -955,7 +954,8 @@ class LinuxAppHost : public BrowserCollectionObserver,
     Browser* browser = contents ? BrowserOf(contents) : nullptr;
     auto hosted = browser ? hosted_.find(browser) : hosted_.end();
     if (hosted == hosted_.end() || hosted->second.shown != key ||
-        hosted->second.focus_generation != focus_generation) {
+        hosted->second.focus_generation != focus_generation ||
+        !WaylandPageHasKeyboardFocus(browser)) {
       return;
     }
     NotePage(WaylandPageSurfaceOf(browser), false);
@@ -1949,6 +1949,7 @@ class LinuxAppHost : public BrowserCollectionObserver,
     command_line->RemoveSwitch(kSharedWaylandDisplaySwitch);
     command_line->AppendSwitchASCII("ozone-platform", "x11");
     command_line->AppendSwitch(kWaylandFellBackSwitch);
+    CarryLinuxLaunchAcrossRestart(command_line);
     return true;
   }
 
@@ -2244,9 +2245,8 @@ class LinuxAppHost : public BrowserCollectionObserver,
                               current->second.profile == profile &&
                               current->second.owner_key == key;
     if (owns_browser && from->GetTabStripModel()->count() == 1) {
-      if (!current->second.shown.empty() &&
-          !current->second.app_owned_placement) {
-        HidePage(from, current->second, true);
+      if (!current->second.shown.empty()) {
+        HidePage(from, current->second, !current->second.app_owned_placement);
       } else if (current->second.parent != 0) {
         auto wanted = keyboard_wanted_.find(current->second.parent);
         if (wanted != keyboard_wanted_.end() && wanted->second == key) {
@@ -3074,19 +3074,23 @@ class LinuxAppHost : public BrowserCollectionObserver,
 
   void FocusTab(content::WebContents* contents) {
     Browser* browser = BrowserOf(contents);
-    const uint32_t page_xid = X11WindowOf(browser);
     if (IsRunningOnWayland()) {
       auto hosted = browser ? hosted_.find(browser) : hosted_.end();
-      if (hosted != hosted_.end() && !hosted->second.shown.empty()) {
-        ui_task_runner_->PostTask(
-            FROM_HERE,
-            base::BindOnce(&LinuxAppHost::NoteRequestedPageFocus,
-                           weak_factory_.GetWeakPtr(), hosted->second.shown,
-                           hosted->second.focus_generation));
+      if (hosted == hosted_.end() || hosted->second.shown.empty() ||
+          FindTab(hosted->second.shown) != contents ||
+          !WaylandPageHasKeyboardFocus(browser)) {
+        return;
       }
-    } else if (page_xid != 0 && !BackgroundInstance()) {
+      ui_task_runner_->PostTask(
+          FROM_HERE,
+          base::BindOnce(&LinuxAppHost::NoteRequestedPageFocus,
+                         weak_factory_.GetWeakPtr(), hosted->second.shown,
+                         hosted->second.focus_generation));
+    } else if (const uint32_t page_xid = X11WindowOf(browser);
+               page_xid != 0 && !BackgroundInstance()) {
       FocusX11PageWindow(page_xid);
     }
+    contents->Focus();
   }
 
   void NativeViewOp(content::WebContents* contents,
