@@ -608,3 +608,133 @@ fn the_deletion_of_an_address_unused_for_long_is_kept_as_long_as_any_other() {
         assert_eq!(hlc_wall(&deletion.h) < at, is_dated_back, "{days} days");
     }
 }
+
+#[test]
+fn missing_history_after_restart_recovers_without_deleting_peer_visits() {
+    let urls = ["https://first.example/", "https://second.example/"];
+    for kept in 0..4 {
+        for failed_add in [false, true] {
+            let transport = MemoryTransport::default();
+            let entries = |mask: u8| {
+                urls.iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask & (1 << i) != 0)
+                    .map(|(i, url)| HistoryEntry {
+                        url: (*url).into(),
+                        ..docs_at(START + i as i64)
+                    })
+                    .collect()
+            };
+            let mut a = Device::new("AAAA", Version::Now, entries(3));
+            let mut b = Device::new("BBBB", Version::Now, Vec::new());
+            let mut now = START;
+            let mut sync = |device: &mut Device| {
+                now += STEP;
+                device.sync(&transport, now);
+            };
+            sync(&mut a);
+            sync(&mut b);
+            sync(&mut a);
+            let profile = ProfileId::default_profile();
+            let count =
+                |device: &Device| device.cx.host.state().history_of(&profile).unwrap().len();
+            assert_eq!(count(&b), 2);
+            let mut restarted = Device::new("AAAA", Version::Now, entries(kept));
+            restarted.scope = ScopeState::from_value(&a.scope.to_value()).unwrap();
+            let (cx, engine) = fake::context((*restarted.cx.host.state()).clone(), "AAAA");
+            restarted.cx = cx;
+            if failed_add {
+                engine.failing.lock().push("ac_history_add".into());
+                sync(&mut restarted);
+                sync(&mut b);
+                assert_eq!(count(&b), 2);
+                engine.failing.lock().clear();
+            }
+            for _ in 0..2 {
+                sync(&mut restarted);
+                sync(&mut b);
+                assert_eq!(count(&b), 2, "kept {kept}");
+                assert_eq!(count(&restarted), 2, "kept {kept}");
+            }
+            assert!(
+                transport
+                    .all_ops()
+                    .iter()
+                    .all(|(_, value)| !value.is_null())
+            );
+            restarted.edit(|history| {
+                history.remove(urls[0]);
+            });
+            sync(&mut restarted);
+            sync(&mut b);
+            assert_eq!(count(&b), 1);
+        }
+    }
+}
+
+#[test]
+fn a_recorded_deletion_survives_quit_before_sync_and_only_removes_its_pages() {
+    use super::HistoryRemoval;
+    use crate::tests::{mac, open_engine, tmp};
+    use state::actions::Action;
+
+    let profile = ProfileId::default_profile();
+    let other = "https://other.example/";
+    for action in [
+        Action::RemoveHistory {
+            profile: profile.clone(),
+            url: PAGES[0].into(),
+        },
+        Action::RemoveHistoryPages {
+            profile: profile.clone(),
+            urls: vec![PAGES[1].into()],
+        },
+        Action::ClearHistory {
+            profile: profile.clone(),
+            since: Some(START),
+            until: START + STEP,
+        },
+        Action::ClearHistory {
+            profile: profile.clone(),
+            since: None,
+            until: START + STEP,
+        },
+    ] {
+        let all = matches!(action, Action::ClearHistory { since: None, .. });
+        let folder = tmp();
+        let mac = mac("AAAA");
+        mac.turn_on_dir(folder.path());
+        let removal = HistoryRemoval::from_action(&action, || START + STEP).unwrap();
+        mac.engine.record_history_removal(removal);
+        assert!(mac.engine.shutdown());
+        let opened = open_engine(mac.data.path(), mac.store.clone(), &mac.name);
+        let transport = MemoryTransport::default();
+        let mut device = Device::new(
+            "AAAA",
+            Version::Now,
+            vec![
+                docs_at(START),
+                HistoryEntry {
+                    url: other.into(),
+                    ..docs_at(START - STEP)
+                },
+            ],
+        );
+        let mut peer = Device::new("BBBB", Version::Now, Vec::new());
+        device.sync(&transport, START + STEP);
+        peer.sync(&transport, START + 2 * STEP);
+        let mut restarted = Device::new("AAAA", Version::Now, Vec::new());
+        restarted.scope = ScopeState::from_value(&device.scope.to_value()).unwrap();
+        restarted.cx.doc = opened.doc.clone();
+        restarted.sync(&transport, START + 3 * STEP);
+        peer.sync(&transport, START + 4 * STEP);
+        for current in [&peer, &restarted] {
+            let state = current.cx.host.state();
+            let history = state.history_of(&profile).unwrap();
+            assert!(history.get(PAGES[1]).is_none());
+            assert_eq!(history.get(other).is_none(), all);
+        }
+        assert!(!opened.doc.lock().extra.contains_key(super::REMOVALS));
+        assert!(opened.shutdown());
+    }
+}

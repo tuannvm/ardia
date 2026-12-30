@@ -25,6 +25,9 @@ mod before_18490;
 mod delete_calls_tests;
 mod extract;
 mod merge;
+mod removal;
+pub use removal::HistoryRemoval;
+pub(crate) use removal::REMOVALS;
 #[cfg(test)]
 mod same_page_tests;
 
@@ -214,7 +217,7 @@ impl Adapter for HistoryAdapter {
         let history = state.history_of(&self.profile)?.clone();
         let now = self.now();
         Some(extract::extract_for_adapter(
-            &self.cx.memory,
+            &self.cx,
             &self.profile,
             history,
             now,

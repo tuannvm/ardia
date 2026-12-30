@@ -102,6 +102,17 @@ What stays:
   tab awake, after a restart, or if sync was turned off and on just before.
 - If an earlier left-over tab was cleaned up on only one computer, a shared tab can become two (#18731).
 
+## History missing at startup
+
+Chromium can return a successful, empty history query after losing its database (#18266). On the first full extraction after
+startup, a desktop device queues missing pages for the usual incoming history write. While that write is pending, the pages
+stay protected even if the engine refuses a batch. The retention window and the local size limit still apply.
+
+To distinguish a clear followed by an immediate quit, the local sync document keeps the requested time ranges and the
+digests of individually removed pages by profile scope. Only user actions add these entries. An engine notification can
+also be the result of applying a remote deletion. The document uses the existing outgoing journal to retire the matching
+requests. The shared history format is unchanged, so older devices can still send deletions after losing a database.
+
 ## A page visited at two addresses
 
 The history lists `docs`, `docs/` and `docs#part` as one entry, but each address has a record of its own in sync (#18490).
