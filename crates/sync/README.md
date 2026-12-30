@@ -3,6 +3,13 @@
 Syncs a profile's pins, open tabs, settings and more through a folder that every computer of a person can see. The records and
 the merge rules are in [`sync-merge`](../sync-merge/README.md).
 
+## A tab closed elsewhere still has work here
+
+Before closing a tab for All Open Tabs or a shared folder, the desktop app checks the live page for typed text, a form
+response or a running download (#18291). If it stays open, the removed link leaves the shared folder. For All Open Tabs,
+sync keeps the last shared value as the local baseline. The next sync leaves the tab closed elsewhere until something
+about the local tab changes, such as its address.
+
 ## A pin that arrives under an old key
 
 A pin's record is named by its key. A tab whose pin has no key of its own uses its tab id. When a computer joins, its pins take
