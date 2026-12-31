@@ -430,20 +430,26 @@ fun browsingBarPresentation(
     failed: Boolean,
     pillTapped: Boolean,
     atTop: Boolean,
-): BarPresentation = barPresentation(
-    BarFoldInput(
-        policy = if (collapses) BarFoldPolicy.ENABLED else BarFoldPolicy.DISABLED,
-        scrollDirection = scrollDirection,
-        surface = when {
-            fullscreen -> BarSurfaceState.FULLSCREEN
-            finding -> BarSurfaceState.FIND_OPEN
-            failed -> BarSurfaceState.FAILED
-            else -> BarSurfaceState.NORMAL
-        },
-        pillTapped = pillTapped,
-        atTop = atTop,
-    ),
-)
+): BarPresentation {
+    val presentation = barPresentation(
+        BarFoldInput(
+            policy = if (collapses) BarFoldPolicy.ENABLED else BarFoldPolicy.DISABLED,
+            scrollDirection = scrollDirection,
+            surface = when {
+                fullscreen -> BarSurfaceState.FULLSCREEN
+                finding -> BarSurfaceState.FIND_OPEN
+                failed -> BarSurfaceState.FAILED
+                else -> BarSurfaceState.NORMAL
+            },
+            pillTapped = pillTapped,
+            atTop = atTop,
+        ),
+    )
+    return if (presentation == BarPresentation.FOLDED) BarPresentation.HIDDEN else presentation
+}
+
+fun scrollHidesChrome(presentation: BarPresentation, fullscreen: Boolean, finding: Boolean): Boolean =
+    presentation == BarPresentation.HIDDEN && !fullscreen && !finding
 
 @Composable
 internal fun BrowsingBar(
@@ -535,6 +541,7 @@ internal fun BrowsingBar(
             atTop = state.isScrolledToTop,
         )
     }
+    ReportBarHidden(browser, scrollHidesChrome(presentation, fullscreen != null, finding))
     if (presentation == BarPresentation.HIDDEN && !finding) return
     val collapsed = presentation == BarPresentation.FOLDED
     ReportBarCollapsed(browser, collapsed)
