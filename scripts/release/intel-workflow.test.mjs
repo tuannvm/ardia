@@ -23,8 +23,14 @@ test("both Mac architectures build, sign and smoke-test their own release files"
     assert.equal(job.env.DIST, "dist/${{ inputs.version }}${{ matrix.cpu == 'x64' && '-x86_64' || '' }}");
     assert.ok(job.steps.some((step) => step.uses?.startsWith("actions/setup-node@") && step.with["node-version"] === 24));
   }
-  const upload = (job) => job.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@") && !step.if?.includes("inputs.mode == 'ci'"));
-  const download = (job) => job.steps.find((step) => step.uses?.startsWith("actions/download-artifact@"));
+  const releaseArtifact = (job, direction) => {
+    const steps = job.steps.filter((step) => step.uses?.startsWith(`actions/${direction}-artifact@`) &&
+      step.if === (job === jobs.sign ? undefined : "inputs.mode == 'release'"));
+    assert.equal(steps.length, 1, `expected one release ${direction}`);
+    return steps[0];
+  };
+  const upload = (job) => releaseArtifact(job, "upload");
+  const download = (job) => releaseArtifact(job, "download");
   assert.equal(upload(jobs.build).with.name, "unsigned-macos-${{ matrix.cpu }}");
   assert.equal(upload(jobs.build).with.name, download(jobs.sign).with.name);
   assert.equal(upload(jobs.sign).with.name, "macos-${{ matrix.cpu }}");
@@ -60,7 +66,7 @@ test("only the protected signing job imports credentials and cleanup precedes up
   const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
   assert.ok(unpack > 0 && unpack < setup && setup < sign && sign < cleanup && cleanup < upload);
   assert.doesNotMatch(JSON.stringify(steps[unpack]), /secrets\./);
-  assert.equal(steps[sign].env.GPUI_PORT_SHA, "${{ github.sha }}");
+  assert.equal(steps[sign].env.GPUI_PORT_SHA, "${{ inputs.ref }}");
   assert.equal(steps[cleanup].if, "always()");
   assert.equal(steps[setup].env.SPARKLE_ED_PRIVATE_KEY, "${{ secrets.SPARKLE_ED_PRIVATE_KEY }}");
   assert.match(steps[unpack].run, /provenance_line .*"engine key"[\s\S]*ARDIACORE_FRAMEWORK_ENGINE=/);
