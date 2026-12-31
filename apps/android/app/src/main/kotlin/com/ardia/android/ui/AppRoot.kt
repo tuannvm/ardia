@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.ardia.android.ArdiaRustApp
 import com.ardia.android.Launch
 import com.ardia.android.browse.Browser
@@ -182,6 +184,7 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit, on
     val research by browser.reading.research.collectAsState()
     val summary by browser.reading.summary.collectAsState()
     val barCollapsed by browser.barCollapsed.collectAsState()
+    val barHidden by browser.barHidden.collectAsState()
     val values by browser.store.settingValues.collectAsState()
     val onboarded = (values[SettingKey.FINISHED_ONBOARDING] as? SettingValue.Bool)?.v1 ?: false
     val request = page?.request?.collectAsState()?.value
@@ -283,6 +286,7 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit, on
         if (!readerVisible) {
             RootSystemBarInk(under, scheme.surface, lightIcons, trayColor, showTray, reduceMotion)
         }
+        SystemBarsVisibility(systemBarsHidden(browsing, barHidden, overlayVisible), fullscreen != null)
         Box(
             Modifier
                 .fillMaxSize()
@@ -474,5 +478,30 @@ private fun SystemBarInk(lightIcons: Boolean, lightNavigationIcons: Boolean) {
         controller.isAppearanceLightStatusBars = !lightIcons
         controller.isAppearanceLightNavigationBars = !lightNavigationIcons
         applied = lightIcons to lightNavigationIcons
+    }
+}
+
+fun systemBarsHidden(browsing: Boolean, barHidden: Boolean, overlayVisible: Boolean): Boolean =
+    browsing && barHidden && !overlayVisible
+
+@Composable
+private fun SystemBarsVisibility(hidden: Boolean, fullscreen: Boolean) {
+    val view = LocalView.current
+    var applied by remember(view) { mutableStateOf<Boolean?>(null) }
+    SideEffect {
+        if (fullscreen) {
+            applied = null
+            return@SideEffect
+        }
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        if (applied == hidden) return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        if (hidden) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+        applied = hidden
     }
 }

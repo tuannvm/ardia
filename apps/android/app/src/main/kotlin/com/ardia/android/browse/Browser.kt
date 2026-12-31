@@ -148,6 +148,13 @@ class Browser(
         barCollapsedState.value = collapsed
     }
 
+    private val barHiddenState = MutableStateFlow(false)
+    val barHidden: StateFlow<Boolean> = barHiddenState.asStateFlow()
+
+    fun noteBarHidden(hidden: Boolean) {
+        barHiddenState.value = hidden
+    }
+
     val sitePermissions: SitePermissions = SitePermissions.live(
         context,
         forget = { origin, revoked -> engine.forgetGrants(origin, revoked) },

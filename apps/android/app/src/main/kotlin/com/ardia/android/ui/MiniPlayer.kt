@@ -172,6 +172,12 @@ fun ReportBarCollapsed(browser: Browser, collapsed: Boolean) {
 }
 
 @Composable
+fun ReportBarHidden(browser: Browser, hidden: Boolean) {
+    LaunchedEffect(hidden) { browser.noteBarHidden(hidden) }
+    DisposableEffect(browser) { onDispose { browser.noteBarHidden(false) } }
+}
+
+@Composable
 private fun MiniPlayerCard(browser: Browser, media: PageMediaSessionItem, skipSeconds: Int) {
     val scheme = MaterialTheme.colorScheme
     val tab = browser.tab(media.pageId)

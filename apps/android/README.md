@@ -111,6 +111,9 @@ between them, where Material 3 joins the controls in one capsule. The buttons an
 Classic draws no shadows: bars, cards, menus and floating panels have a thin edge instead (#15211). Take a surface's
 shadow from `liftOf` or `Modifier.lifted`, which only raise it in Material 3.
 
+With Collapse Bottom Bar on, scrolling down hides the page bar and the system bars (status and navigation); scrolling
+up, reaching the end of a page, or switching screens shows them again (#2).
+
 ## Address field
 
 The app never writes into the address field while someone types: text the keyboard didn't send restarts its connection,
