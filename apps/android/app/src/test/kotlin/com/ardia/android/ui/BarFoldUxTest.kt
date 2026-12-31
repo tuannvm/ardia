@@ -94,11 +94,11 @@ class BarFoldUxTest {
     }
 
     @Test
-    fun systemStatusBarHidesOnlyWhileBrowsingWithoutAnOverlay() {
-        assertTrue(statusBarHidden(browsing = true, barHidden = true, overlayVisible = false))
-        assertFalse(statusBarHidden(browsing = false, barHidden = true, overlayVisible = false))
-        assertFalse(statusBarHidden(browsing = true, barHidden = false, overlayVisible = false))
-        assertFalse(statusBarHidden(browsing = true, barHidden = true, overlayVisible = true))
+    fun systemBarsHideOnlyWhileBrowsingWithoutAnOverlay() {
+        assertTrue(systemBarsHidden(browsing = true, barHidden = true, overlayVisible = false))
+        assertFalse(systemBarsHidden(browsing = false, barHidden = true, overlayVisible = false))
+        assertFalse(systemBarsHidden(browsing = true, barHidden = false, overlayVisible = false))
+        assertFalse(systemBarsHidden(browsing = true, barHidden = true, overlayVisible = true))
     }
 
     @Test

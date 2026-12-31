@@ -286,7 +286,7 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit, on
         if (!readerVisible) {
             RootSystemBarInk(under, scheme.surface, lightIcons, trayColor, showTray, reduceMotion)
         }
-        SystemStatusBar(statusBarHidden(browsing, barHidden, overlayVisible), fullscreen != null)
+        SystemBarsVisibility(systemBarsHidden(browsing, barHidden, overlayVisible), fullscreen != null)
         Box(
             Modifier
                 .fillMaxSize()
@@ -481,11 +481,11 @@ private fun SystemBarInk(lightIcons: Boolean, lightNavigationIcons: Boolean) {
     }
 }
 
-fun statusBarHidden(browsing: Boolean, barHidden: Boolean, overlayVisible: Boolean): Boolean =
+fun systemBarsHidden(browsing: Boolean, barHidden: Boolean, overlayVisible: Boolean): Boolean =
     browsing && barHidden && !overlayVisible
 
 @Composable
-private fun SystemStatusBar(hidden: Boolean, fullscreen: Boolean) {
+private fun SystemBarsVisibility(hidden: Boolean, fullscreen: Boolean) {
     val view = LocalView.current
     var applied by remember(view) { mutableStateOf<Boolean?>(null) }
     SideEffect {
@@ -498,9 +498,9 @@ private fun SystemStatusBar(hidden: Boolean, fullscreen: Boolean) {
         val controller = WindowCompat.getInsetsController(window, view)
         if (hidden) {
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.statusBars())
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
-            controller.show(WindowInsetsCompat.Type.statusBars())
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
         applied = hidden
     }
