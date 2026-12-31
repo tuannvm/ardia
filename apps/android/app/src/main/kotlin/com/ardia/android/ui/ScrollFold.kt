@@ -166,6 +166,18 @@ class ScrollFoldTracker(thresholdDp: Double = 24.0, resizeSettleMs: Long = 1_000
             lastTimeMs = Long.MIN_VALUE
             return MobileScrollDirection.DOWN
         }
+        if (!awaitingPostNavigationScroll && engineDirection != state.direction && nowMs < state.settlesUntilMs && abs(offsetDp - lastOffset) > state.threshold) {
+            state = state.copy(
+                direction = engineDirection,
+                anchor = offsetDp,
+                settlesUntilMs = Long.MIN_VALUE,
+                dragDirection = null,
+            )
+            lastOffset = offsetDp
+            lastTimeMs = nowMs
+            lastViewportHeight = viewportHeightDp
+            return engineDirection
+        }
         awaitingPostNavigationScroll = false
         return offer(offsetDp = offsetDp, atEnd = atEnd, nowMs = nowMs)
     }

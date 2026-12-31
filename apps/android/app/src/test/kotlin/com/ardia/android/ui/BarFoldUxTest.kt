@@ -102,6 +102,23 @@ class BarFoldUxTest {
     }
 
     @Test
+    fun aResizeSettleDoesNotDelayAnUpwardScroll() {
+        val tracker = ScrollFoldTracker()
+        assertEquals(
+            MobileScrollDirection.DOWN,
+            tracker.sample(100.0, atEnd = false, engineDirection = MobileScrollDirection.DOWN, nowMs = 1_000L, viewportHeightDp = 800.0),
+        )
+        assertEquals(
+            MobileScrollDirection.DOWN,
+            tracker.sample(200.0, atEnd = false, engineDirection = MobileScrollDirection.DOWN, nowMs = 1_100L, viewportHeightDp = 800.0),
+        )
+        assertEquals(
+            MobileScrollDirection.UP,
+            tracker.sample(160.0, atEnd = false, engineDirection = MobileScrollDirection.UP, nowMs = 1_200L, viewportHeightDp = 880.0),
+        )
+    }
+
+    @Test
     fun barGestureIntentArbitratesPagerAndDeckPull() {
         assertEquals(BarGestureKind.PAGER, barGestureIntent(24.0, -6.0, pullEnabled = true, pagerEnabled = true))
         assertEquals(BarGestureKind.DECK_PULL, barGestureIntent(6.0, -24.0, pullEnabled = true, pagerEnabled = true))
